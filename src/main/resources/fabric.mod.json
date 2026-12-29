@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "pvphud",
   "version": "1.0.0",
-  "name": "PvP HUD",
+  "name": "NOIR Client",
   "environment": "client",
   "entrypoints": { "client": ["dev.pvphud.PvpHud"] },
   "depends": { "minecraft": "~26.2", "fabricloader": ">=0.19.3", "fabric-api": "*", "java": ">=25" }

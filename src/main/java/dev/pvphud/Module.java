@@ -13,7 +13,20 @@ public enum Module {
     READY("Звук конца КД", "Утилиты", 200, 175),
     DURABILITY("Мало прочности", "Утилиты", 200, 190),
     COUNTER("Счётчик предметов", "Утилиты", 90, 50),
-    SESSION("Сессия", "Утилиты", 90, 100);
+    SESSION("Сессия", "Утилиты", 90, 100),
+    WATERMARK("Водяной знак", "Визуал", 5, 5),
+    LIST("Список модулей", "Визуал", 2000, 5),
+    SPRINT("Авто-бег", "PvP", 200, 205),
+    PING("Пинг", "Инфо", 90, 130),
+    CLOCK("Часы", "Инфо", 90, 145),
+    SPEED("Скорость", "Инфо", 90, 160),
+    DIRECTION("Направление", "Инфо", 90, 175),
+    MEMORY("Память", "Инфо", 90, 190),
+    SERVER("Сервер", "Инфо", 90, 205);
+
+    static {
+        for (Module m : new Module[]{SPRINT, PING, CLOCK, SPEED, DIRECTION, MEMORY, SERVER}) m.enabled = false;
+    }
 
     public final String title, category;
     public boolean enabled = true;

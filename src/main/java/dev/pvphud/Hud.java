@@ -28,7 +28,7 @@ public final class Hud {
     private static String deathWorld;
     private static long start;
     private static int deaths;
-    private static boolean wasDead;
+    private static boolean wasDead, sprinting;
 
     private static int count(Minecraft mc, Item item) {
         var inv = mc.player.getInventory();
@@ -49,6 +49,13 @@ public final class Hud {
             return;
         }
         if (start == 0) start = System.currentTimeMillis();
+        if (Module.SPRINT.enabled && mc.gui.screen() == null && mc.options.keyUp.isDown()) {
+            mc.options.keySprint.setDown(true);
+            sprinting = true;
+        } else if (sprinting) {
+            mc.options.keySprint.setDown(false);
+            sprinting = false;
+        }
         boolean dead = mc.player.isDeadOrDying();
         if (dead && !wasDead) {
             death = mc.player.blockPosition();
@@ -80,7 +87,11 @@ public final class Hud {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.gui.hud.isHidden()) return;
         countClicks(mc);
-        for (Module m : Module.values()) if (m.enabled) draw(g, mc, m);
+        for (Module m : Module.values()) {
+            if (!m.enabled) continue;
+            m.x = Math.max(0, Math.min(m.x, g.guiWidth() - m.w));
+            draw(g, mc, m);
+        }
     }
 
     private static void countClicks(Minecraft mc) {
@@ -97,12 +108,22 @@ public final class Hud {
         while (!right.isEmpty() && time - right.peek() > 1000) right.remove();
     }
 
+    /** Прямоугольник со скруглёнными углами. */
+    public static void round(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+        g.fill(x + 2, y, x + w - 2, y + 1, color);
+        g.fill(x + 1, y + 1, x + w - 1, y + 2, color);
+        g.fill(x, y + 2, x + w, y + h - 2, color);
+        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, color);
+        g.fill(x + 2, y + h - 1, x + w - 2, y + h, color);
+    }
+
     private static void line(GuiGraphicsExtractor g, Minecraft mc, Module m, int row, String s) {
-        int w = mc.font.width(s) + 8, y = m.y + row * 12;
-        g.fill(m.x, y, m.x + w, y + 12, BG);
-        g.text(mc.font, s, m.x + 4, y + 2, WHITE, true);
+        int w = mc.font.width(s) + 12, y = m.y + row * 15;
+        round(g, m.x, y, w, 14, BG);
+        g.fill(m.x + 3, y + 3, m.x + 4, y + 11, WHITE);
+        g.text(mc.font, s, m.x + 8, y + 3, WHITE, true);
         m.w = Math.max(m.w, w);
-        m.h = Math.max(m.h, (row + 1) * 12);
+        m.h = Math.max(m.h, row * 15 + 14);
     }
 
     private static void draw(GuiGraphicsExtractor g, Minecraft mc, Module m) {
@@ -110,6 +131,38 @@ public final class Hud {
         m.w = 40;
         m.h = 12;
         switch (m) {
+            case WATERMARK -> line(g, mc, m, 0, "NOIR  |  " + p.getName().getString() + "  |  " + mc.getFps() + " fps");
+            case LIST -> {
+                var on = java.util.Arrays.stream(Module.values())
+                        .filter(x -> x.enabled && x != Module.LIST && x != Module.WATERMARK)
+                        .sorted((a, b) -> mc.font.width(b.title) - mc.font.width(a.title)).toList();
+                int widest = on.isEmpty() ? 40 : mc.font.width(on.get(0).title) + 9;
+                int row = 0;
+                for (Module x : on) {
+                    int w = mc.font.width(x.title) + 9, lx = m.x + widest - w, y = m.y + row++ * 11;
+                    g.fill(lx, y, lx + w, y + 11, BG);
+                    g.fill(lx + w - 2, y, lx + w, y + 11, WHITE);
+                    g.text(mc.font, x.title, lx + 3, y + 2, WHITE, true);
+                }
+                m.w = widest;
+                m.h = Math.max(11, row * 11);
+            }
+            case SPRINT -> line(g, mc, m, 0, "Авто-бег");
+            case PING -> {
+                var info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(p.getUUID());
+                line(g, mc, m, 0, "Пинг " + (info == null ? 0 : info.getLatency()) + " мс");
+            }
+            case CLOCK -> line(g, mc, m, 0, java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")));
+            case SPEED -> line(g, mc, m, 0, String.format("%.1f блок/с", Math.hypot(p.getX() - p.xo, p.getZ() - p.zo) * 20));
+            case DIRECTION -> line(g, mc, m, 0, "Курс: " + p.getDirection().getName());
+            case MEMORY -> {
+                Runtime r = Runtime.getRuntime();
+                line(g, mc, m, 0, "ОЗУ " + (r.totalMemory() - r.freeMemory()) / 1048576 + " МБ");
+            }
+            case SERVER -> {
+                var server = mc.getCurrentServer();
+                line(g, mc, m, 0, server == null ? "Одиночная игра" : server.ip);
+            }
             case COORDS -> line(g, mc, m, 0, "XYZ " + p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ());
             case DEATH -> {
                 if (death == null) line(g, mc, m, 0, "Смерть: нет");

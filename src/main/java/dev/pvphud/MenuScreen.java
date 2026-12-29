@@ -6,79 +6,95 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
+import java.util.Arrays;
 import java.util.List;
 
 public class MenuScreen extends Screen {
-    private static final List<String> CATEGORIES = List.of("PvP", "Инфо", "Утилиты");
-    private static final int COL = 110, ROW = 18;
+    private static final List<String> TABS = List.of("PvP", "Инфо", "Утилиты", "Визуал");
+    private static final int W = 360, H = 196, WHITE = 0xFFFFFFFF, BLACK = 0xFF000000;
+    private static String tab = "PvP";
     private Module dragged;
     private int dx, dy;
 
     public MenuScreen() {
-        super(Component.literal("PvP HUD"));
+        super(Component.literal("NOIR"));
     }
 
-    private int left(int column) {
-        return width / 2 - CATEGORIES.size() * (COL + 6) / 2 + column * (COL + 6);
+    private int x0() { return (width - W) / 2; }
+    private int y0() { return (height - H) / 2; }
+
+    private static boolean in(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
-    private Module buttonAt(double mx, double my) {
-        for (int c = 0; c < CATEGORIES.size(); c++) {
-            int y = height / 3 + ROW;
-            for (Module m : Module.values()) {
-                if (!m.category.equals(CATEGORIES.get(c))) continue;
-                if (mx >= left(c) && mx < left(c) + COL && my >= y && my < y + ROW) return m;
-                y += ROW;
-            }
-        }
-        return null;
+    private List<Module> modules() {
+        return Arrays.stream(Module.values()).filter(m -> m.category.equals(tab)).toList();
     }
+
+    private int cardX(int i) { return x0() + 96 + (i % 2) * 130; }
+    private int cardY(int i) { return y0() + 10 + (i / 2) * 28; }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(g, mouseX, mouseY, delta);
-        for (int c = 0; c < CATEGORIES.size(); c++) {
-            int x = left(c), y = height / 3;
-            g.fill(x, y, x + COL, y + ROW, 0xFFFFFFFF);
-            g.text(font, CATEGORIES.get(c), x + 6, y + 5, 0xFF000000, false);
-            for (Module m : Module.values()) {
-                if (!m.category.equals(CATEGORIES.get(c))) continue;
-                y += ROW;
-                g.fill(x, y, x + COL, y + ROW, buttonAt(mouseX, mouseY) == m ? 0xF0333333 : 0xE0000000);
-                g.text(font, m.title, x + 6, y + 5, m.enabled ? 0xFFFFFFFF : 0xFF777777, false);
-                if (m.enabled) g.fill(x, y, x + 2, y + ROW, 0xFFFFFFFF);
-            }
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        super.extractRenderState(g, mx, my, delta);
+        int x = x0(), y = y0();
+        Hud.round(g, x - 1, y - 1, W + 2, H + 2, 0x60FFFFFF);
+        Hud.round(g, x, y, W, H, 0xF50A0A0A);
+        Hud.round(g, x + 4, y + 4, 82, H - 8, 0xFF141414);
+        g.text(font, "N O I R", x + 24, y + 14, WHITE, false);
+        g.fill(x + 16, y + 28, x + 74, y + 29, 0xFF404040);
+        for (int i = 0; i < TABS.size(); i++) {
+            int ty = y + 36 + i * 22;
+            boolean active = TABS.get(i).equals(tab);
+            if (active) Hud.round(g, x + 10, ty, 70, 18, WHITE);
+            else if (in(mx, my, x + 10, ty, 70, 18)) Hud.round(g, x + 10, ty, 70, 18, 0xFF262626);
+            g.text(font, TABS.get(i), x + 18, ty + 5, active ? BLACK : 0xFFAAAAAA, false);
         }
-        int bx = width / 2 - 100, by = height - 36;
-        boolean over = onItemButton(mouseX, mouseY);
-        g.fill(bx, by, bx + 200, by + ROW, over ? 0xFF333333 : 0xFF000000);
-        String label = "+/− предмет из руки в счётчике";
-        g.text(font, label, width / 2 - font.width(label) / 2, by + 5, 0xFFFFFFFF, false);
-        g.text(font, "ЛКМ: вкл/выкл. Элементы HUD можно перетаскивать мышью.", 6, height - 12, 0xFFAAAAAA, true);
-    }
-
-    private boolean onItemButton(double mx, double my) {
-        return mx >= width / 2 - 100 && mx < width / 2 + 100 && my >= height - 36 && my < height - 36 + ROW;
+        var list = modules();
+        for (int i = 0; i < list.size(); i++) {
+            Module m = list.get(i);
+            int cx = cardX(i), cy = cardY(i);
+            Hud.round(g, cx, cy, 124, 24, in(mx, my, cx, cy, 124, 24) ? 0xFF262626 : 0xFF171717);
+            g.text(font, m.title, cx + 6, cy + 8, m.enabled ? WHITE : 0xFF777777, false);
+            Hud.round(g, cx + 104, cy + 8, 16, 8, m.enabled ? WHITE : 0xFF404040);
+            int knob = cx + (m.enabled ? 113 : 105);
+            g.fill(knob, cy + 9, knob + 6, cy + 15, m.enabled ? BLACK : 0xFF999999);
+        }
+        if (tab.equals("Утилиты")) {
+            Hud.round(g, x + 96, y + H - 30, 254, 20, in(mx, my, x + 96, y + H - 30, 254, 20) ? 0xFF333333 : 0xFF1F1F1F);
+            g.text(font, "+/− предмет из руки в счётчике", x + 104, y + H - 24, WHITE, false);
+        }
+        g.centeredText(font, "Элементы HUD перетаскиваются мышью", width / 2, y + H + 6, 0xFFAAAAAA);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() != 0) return false;
-        if (onItemButton(event.x(), event.y())) {
+        double mx = event.x(), my = event.y();
+        for (int i = 0; i < TABS.size(); i++) {
+            if (in(mx, my, x0() + 10, y0() + 36 + i * 22, 70, 18)) {
+                tab = TABS.get(i);
+                return true;
+            }
+        }
+        var list = modules();
+        for (int i = 0; i < list.size(); i++) {
+            if (in(mx, my, cardX(i), cardY(i), 124, 24)) {
+                list.get(i).enabled = !list.get(i).enabled;
+                return true;
+            }
+        }
+        if (tab.equals("Утилиты") && in(mx, my, x0() + 96, y0() + H - 30, 254, 20)) {
             var held = minecraft.player.getMainHandItem();
             if (!held.isEmpty() && !Config.items.remove(held.getItem())) Config.items.add(held.getItem());
             return true;
         }
-        Module button = buttonAt(event.x(), event.y());
-        if (button != null) {
-            button.enabled = !button.enabled;
-            return true;
-        }
+        if (in(mx, my, x0(), y0(), W, H)) return true;
         for (Module m : Module.values()) {
-            if (m.enabled && event.x() >= m.x && event.x() < m.x + m.w && event.y() >= m.y && event.y() < m.y + m.h) {
+            if (m.enabled && in(mx, my, m.x, m.y, m.w, m.h)) {
                 dragged = m;
-                dx = (int) event.x() - m.x;
-                dy = (int) event.y() - m.y;
+                dx = (int) mx - m.x;
+                dy = (int) my - m.y;
                 return true;
             }
         }
