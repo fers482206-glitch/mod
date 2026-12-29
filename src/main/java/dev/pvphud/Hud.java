@@ -18,7 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class Hud {
-    private static final int BG = 0x90101014, WHITE = 0xFFFFFFFF, ACCENT = 0xFF7C5CFF;
+    private static final int BG = 0xA0000000, WHITE = 0xFFFFFFFF, ACCENT = 0xFFFFFFFF;
     private record Cd(ItemStack stack, float percent, float seconds) {}
     private static final Map<Identifier, Cd> cooldowns = new LinkedHashMap<>();
     private static final ArrayDeque<Long> left = new ArrayDeque<>(), right = new ArrayDeque<>();
@@ -129,10 +129,16 @@ public final class Hud {
                 }
             }
             case COUNTER -> {
-                line(g, mc, m, 0, "Стрелы " + count(mc, Items.ARROW));
-                line(g, mc, m, 1, "Тотемы " + count(mc, Items.TOTEM_OF_UNDYING));
-                line(g, mc, m, 2, "Рельсы " + count(mc, Items.RAIL));
-                line(g, mc, m, 3, "ТНТ-вагонетки " + count(mc, Items.TNT_MINECART));
+                int row = 0;
+                for (Item item : Config.items) {
+                    int y = m.y + row++ * 18;
+                    String n = String.valueOf(count(mc, item));
+                    g.fill(m.x, y, m.x + 22 + mc.font.width(n) + 4, y + 18, BG);
+                    g.item(new ItemStack(item), m.x + 1, y + 1);
+                    g.text(mc.font, n, m.x + 22, y + 5, WHITE, true);
+                }
+                m.w = 52;
+                m.h = Math.max(18, row * 18);
             }
             case SESSION -> {
                 long s = (System.currentTimeMillis() - start) / 1000;
@@ -146,7 +152,7 @@ public final class Hud {
                 m.w = 40;
                 m.h = 4;
                 g.fill(m.x, m.y, m.x + 40, m.y + 4, BG);
-                g.fill(m.x, m.y, m.x + (int) (40 * f), m.y + 4, f >= 1 ? 0xFF55FF88 : ACCENT);
+                g.fill(m.x, m.y, m.x + (int) (40 * f), m.y + 4, f >= 1 ? WHITE : 0xFF808080);
             }
             case ITEMS -> {
                 int i = 0;
@@ -199,6 +205,6 @@ public final class Hud {
 
     private static void key(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, String s, boolean down) {
         g.fill(x, y, x + w, y + 18, down ? ACCENT : BG);
-        g.text(mc.font, s, x + (w - mc.font.width(s)) / 2, y + 5, WHITE, false);
+        g.text(mc.font, s, x + (w - mc.font.width(s)) / 2, y + 5, down ? 0xFF000000 : WHITE, false);
     }
 }

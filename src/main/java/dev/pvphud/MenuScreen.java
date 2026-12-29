@@ -39,22 +39,36 @@ public class MenuScreen extends Screen {
         super.extractRenderState(g, mouseX, mouseY, delta);
         for (int c = 0; c < CATEGORIES.size(); c++) {
             int x = left(c), y = height / 3;
-            g.fill(x, y, x + COL, y + ROW, 0xFF7C5CFF);
-            g.text(font, CATEGORIES.get(c), x + 6, y + 5, 0xFFFFFFFF, true);
+            g.fill(x, y, x + COL, y + ROW, 0xFFFFFFFF);
+            g.text(font, CATEGORIES.get(c), x + 6, y + 5, 0xFF000000, false);
             for (Module m : Module.values()) {
                 if (!m.category.equals(CATEGORIES.get(c))) continue;
                 y += ROW;
-                g.fill(x, y, x + COL, y + ROW, buttonAt(mouseX, mouseY) == m ? 0xF02A2A33 : 0xE0141418);
+                g.fill(x, y, x + COL, y + ROW, buttonAt(mouseX, mouseY) == m ? 0xF0333333 : 0xE0000000);
                 g.text(font, m.title, x + 6, y + 5, m.enabled ? 0xFFFFFFFF : 0xFF777777, false);
-                if (m.enabled) g.fill(x, y, x + 2, y + ROW, 0xFF7C5CFF);
+                if (m.enabled) g.fill(x, y, x + 2, y + ROW, 0xFFFFFFFF);
             }
         }
+        int bx = width / 2 - 100, by = height - 36;
+        boolean over = onItemButton(mouseX, mouseY);
+        g.fill(bx, by, bx + 200, by + ROW, over ? 0xFF333333 : 0xFF000000);
+        String label = "+/− предмет из руки в счётчике";
+        g.text(font, label, width / 2 - font.width(label) / 2, by + 5, 0xFFFFFFFF, false);
         g.text(font, "ЛКМ: вкл/выкл. Элементы HUD можно перетаскивать мышью.", 6, height - 12, 0xFFAAAAAA, true);
+    }
+
+    private boolean onItemButton(double mx, double my) {
+        return mx >= width / 2 - 100 && mx < width / 2 + 100 && my >= height - 36 && my < height - 36 + ROW;
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() != 0) return false;
+        if (onItemButton(event.x(), event.y())) {
+            var held = minecraft.player.getMainHandItem();
+            if (!held.isEmpty() && !Config.items.remove(held.getItem())) Config.items.add(held.getItem());
+            return true;
+        }
         Module button = buttonAt(event.x(), event.y());
         if (button != null) {
             button.enabled = !button.enabled;
