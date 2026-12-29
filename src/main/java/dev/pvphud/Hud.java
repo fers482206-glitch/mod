@@ -2,29 +2,78 @@ package dev.pvphud;
 
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public final class Hud {
     private static final int BG = 0x90101014, WHITE = 0xFFFFFFFF, ACCENT = 0xFF7C5CFF;
-    private static final float[] last = new float[9], seconds = new float[9];
+    private record Cd(ItemStack stack, float percent, float seconds) {}
+    private static final Map<Identifier, Cd> cooldowns = new LinkedHashMap<>();
     private static final ArrayDeque<Long> left = new ArrayDeque<>(), right = new ArrayDeque<>();
     private static boolean leftDown, rightDown;
 
+    private static BlockPos death;
+    private static String deathWorld;
+    private static long start;
+    private static int deaths;
+    private static boolean wasDead;
+
+    private static int count(Minecraft mc, Item item) {
+        var inv = mc.player.getInventory();
+        int n = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++)
+            if (inv.getItem(i).is(item)) n += inv.getItem(i).getCount();
+        return n;
+    }
+
     /** Оценивает оставшееся время КД по скорости его убывания. */
     public static void tick(Minecraft mc) {
-        if (mc.player == null) return;
-        for (int i = 0; i < 9; i++) {
-            float now = mc.player.getCooldowns().getCooldownPercent(mc.player.getInventory().getItem(i), 0f);
-            float step = last[i] - now;
-            if (now <= 0) seconds[i] = 0;
-            else if (step > 0) seconds[i] = now / step / 20f;
-            last[i] = now;
+        if (mc.player == null || mc.level == null) {
+            death = null;
+            start = 0;
+            deaths = 0;
+            wasDead = false;
+            cooldowns.clear();
+            return;
         }
+        if (start == 0) start = System.currentTimeMillis();
+        boolean dead = mc.player.isDeadOrDying();
+        if (dead && !wasDead) {
+            death = mc.player.blockPosition();
+            deathWorld = mc.level.dimension().identifier().toString();
+            deaths++;
+        }
+        wasDead = dead;
+        var inv = mc.player.getInventory();
+        var cds = mc.player.getCooldowns();
+        Map<Identifier, ItemStack> active = new LinkedHashMap<>();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack stack = inv.getItem(i);
+            if (!stack.isEmpty() && cds.getCooldownPercent(stack, 0f) > 0)
+                active.putIfAbsent(cds.getCooldownGroup(stack), stack);
+        }
+        boolean finished = cooldowns.keySet().removeIf(group -> !active.containsKey(group));
+        if (finished && Module.READY.enabled)
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1f));
+        active.forEach((group, stack) -> {
+            float now = cds.getCooldownPercent(stack, 0f);
+            Cd old = cooldowns.get(group);
+            float left = old == null ? 0 : old.seconds();
+            if (old != null && old.percent() > now) left = now / (old.percent() - now) / 20f;
+            cooldowns.put(group, new Cd(stack, now, left));
+        });
     }
 
     public static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
@@ -61,6 +110,35 @@ public final class Hud {
         m.w = 40;
         m.h = 12;
         switch (m) {
+            case COORDS -> line(g, mc, m, 0, "XYZ " + p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ());
+            case DEATH -> {
+                if (death == null) line(g, mc, m, 0, "Смерть: нет");
+                else {
+                    line(g, mc, m, 0, "Смерть: " + death.getX() + " " + death.getY() + " " + death.getZ());
+                    boolean same = mc.level.dimension().identifier().toString().equals(deathWorld);
+                    line(g, mc, m, 1, same ? (int) Math.sqrt(p.blockPosition().distSqr(death)) + " блоков" : "другое измерение");
+                }
+            }
+            case READY -> { }
+            case DURABILITY -> {
+                int row = 0;
+                for (EquipmentSlot slot : EquipmentSlot.values()) {
+                    ItemStack s = p.getItemBySlot(slot);
+                    if (s.getMaxDamage() > 0 && s.getMaxDamage() - s.getDamageValue() < s.getMaxDamage() / 10)
+                        line(g, mc, m, row++, "Почти сломано: " + s.getHoverName().getString());
+                }
+            }
+            case COUNTER -> {
+                line(g, mc, m, 0, "Стрелы " + count(mc, Items.ARROW));
+                line(g, mc, m, 1, "Тотемы " + count(mc, Items.TOTEM_OF_UNDYING));
+                line(g, mc, m, 2, "Рельсы " + count(mc, Items.RAIL));
+                line(g, mc, m, 3, "ТНТ-вагонетки " + count(mc, Items.TNT_MINECART));
+            }
+            case SESSION -> {
+                long s = (System.currentTimeMillis() - start) / 1000;
+                line(g, mc, m, 0, String.format("Время %d:%02d", s / 60, s % 60));
+                line(g, mc, m, 1, "Смертей " + deaths);
+            }
             case FPS -> line(g, mc, m, 0, "FPS " + mc.getFps());
             case CPS -> line(g, mc, m, 0, "CPS " + left.size() + " | " + right.size());
             case ATTACK -> {
@@ -71,16 +149,16 @@ public final class Hud {
                 g.fill(m.x, m.y, m.x + (int) (40 * f), m.y + 4, f >= 1 ? 0xFF55FF88 : ACCENT);
             }
             case ITEMS -> {
-                for (int i = 0; i < 9; i++) {
-                    ItemStack stack = p.getInventory().getItem(i);
-                    int x = m.x + i * 20;
-                    g.fill(x, m.y, x + 18, m.y + 18, BG);
-                    if (stack.isEmpty()) continue;
-                    g.item(stack, x + 1, m.y + 1);
-                    g.itemDecorations(mc.font, stack, x + 1, m.y + 1);
-                    if (seconds[i] > 0) g.text(mc.font, String.format("%.1f", seconds[i]), x + 1, m.y + 20, ACCENT, true);
+                int i = 0;
+                for (Cd cd : cooldowns.values()) {
+                    int x = m.x + i++ * 24;
+                    g.fill(x, m.y, x + 22, m.y + 30, BG);
+                    g.item(cd.stack(), x + 3, m.y + 2);
+                    g.itemDecorations(mc.font, cd.stack(), x + 3, m.y + 2);
+                    String time = cd.seconds() > 0 ? String.format("%.1f", cd.seconds()) : "...";
+                    g.text(mc.font, time, x + (22 - mc.font.width(time)) / 2, m.y + 20, WHITE, true);
                 }
-                m.w = 180;
+                m.w = Math.max(22, i * 24);
                 m.h = 30;
             }
             case ARMOR -> {

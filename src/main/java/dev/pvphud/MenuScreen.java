@@ -9,7 +9,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.List;
 
 public class MenuScreen extends Screen {
-    private static final List<String> CATEGORIES = List.of("PvP", "Инфо");
+    private static final List<String> CATEGORIES = List.of("PvP", "Инфо", "Утилиты");
     private static final int COL = 110, ROW = 18;
     private Module dragged;
     private int dx, dy;
