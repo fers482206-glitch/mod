@@ -64,13 +64,27 @@ public class MenuScreen extends Screen {
             Hud.round(g, x + 96, y + H - 30, 254, 20, in(mx, my, x + 96, y + H - 30, 254, 20) ? 0xFF333333 : 0xFF1F1F1F);
             g.text(font, "+/− предмет из руки в счётчике", x + 104, y + H - 24, WHITE, false);
         }
-        g.centeredText(font, "Элементы HUD перетаскиваются мышью", width / 2, y + H + 6, 0xFFAAAAAA);
+        g.centeredText(font, "ПКМ: настройки. Элементы HUD перетаскиваются мышью", width / 2, y + H + 6, 0xFFAAAAAA);
+    }
+
+    private boolean settings(Module m) {
+        minecraft.gui.setScreen(new SettingsScreen(m));
+        return true;
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != 0) return false;
+        if (event.button() > 1) return false;
         double mx = event.x(), my = event.y();
+        if (event.button() == 1) {
+            var cards = modules();
+            for (int i = 0; i < cards.size(); i++)
+                if (in(mx, my, cardX(i), cardY(i), 124, 24)) return settings(cards.get(i));
+            if (!in(mx, my, x0(), y0(), W, H))
+                for (Module m : Module.values())
+                    if (m.enabled && in(mx, my, m.x, m.y, m.w, m.h)) return settings(m);
+            return false;
+        }
         for (int i = 0; i < TABS.size(); i++) {
             if (in(mx, my, x0() + 10, y0() + 36 + i * 22, 70, 18)) {
                 tab = TABS.get(i);

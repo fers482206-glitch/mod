@@ -4,8 +4,8 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,7 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class Hud {
-    private static final int BG = 0xA0000000, WHITE = 0xFFFFFFFF, ACCENT = 0xFFFFFFFF;
+    private static int BG = 0xA0000000;
+    private static final int WHITE = 0xFFFFFFFF, ACCENT = 0xFFFFFFFF;
     private record Cd(ItemStack stack, float percent, float seconds) {}
     private static final Map<Identifier, Cd> cooldowns = new LinkedHashMap<>();
     private static final ArrayDeque<Long> left = new ArrayDeque<>(), right = new ArrayDeque<>();
@@ -36,6 +37,14 @@ public final class Hud {
         for (int i = 0; i < inv.getContainerSize(); i++)
             if (inv.getItem(i).is(item)) n += inv.getItem(i).getCount();
         return n;
+    }
+
+    private static boolean wasHurt, wasHungry;
+
+    public static void play(Minecraft mc, Module m) {
+        if (!m.sound) return;
+        var sound = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.parse(m.soundId));
+        if (sound != null) mc.getSoundManager().play(SimpleSoundInstance.forUI(sound, 1f, m.volume / 100f));
     }
 
     /** Оценивает оставшееся время КД по скорости его убывания. */
@@ -72,8 +81,13 @@ public final class Hud {
                 active.putIfAbsent(cds.getCooldownGroup(stack), stack);
         }
         boolean finished = cooldowns.keySet().removeIf(group -> !active.containsKey(group));
-        if (finished && Module.READY.enabled)
-            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1f));
+        if (finished && Module.READY.enabled) play(mc, Module.READY);
+        boolean hurt = mc.player.getHealth() <= Module.LOWHP.value * 2;
+        if (hurt && !wasHurt && Module.LOWHP.enabled) play(mc, Module.LOWHP);
+        wasHurt = hurt;
+        boolean hungry = mc.player.getFoodData().getFoodLevel() <= Module.FOOD.value;
+        if (hungry && !wasHungry && Module.FOOD.enabled) play(mc, Module.FOOD);
+        wasHungry = hungry;
         active.forEach((group, stack) -> {
             float now = cds.getCooldownPercent(stack, 0f);
             Cd old = cooldowns.get(group);
@@ -90,7 +104,16 @@ public final class Hud {
         for (Module m : Module.values()) {
             if (!m.enabled) continue;
             m.x = Math.max(0, Math.min(m.x, g.guiWidth() - m.w));
+            BG = m.bg ? 0xA0000000 : 0;
+            float k = m.scale / 100f;
+            g.pose().pushMatrix();
+            g.pose().translate(m.x, m.y);
+            g.pose().scale(k, k);
+            g.pose().translate(-m.x, -m.y);
             draw(g, mc, m);
+            g.pose().popMatrix();
+            m.w = (int) (m.w * k);
+            m.h = (int) (m.h * k);
         }
     }
 
@@ -173,11 +196,17 @@ public final class Hud {
                 }
             }
             case READY -> { }
+            case LOWHP -> {
+                if (p.getHealth() <= m.value * 2) line(g, mc, m, 0, "Мало здоровья!");
+            }
+            case FOOD -> {
+                if (p.getFoodData().getFoodLevel() <= m.value) line(g, mc, m, 0, "Пора поесть");
+            }
             case DURABILITY -> {
                 int row = 0;
                 for (EquipmentSlot slot : EquipmentSlot.values()) {
                     ItemStack s = p.getItemBySlot(slot);
-                    if (s.getMaxDamage() > 0 && s.getMaxDamage() - s.getDamageValue() < s.getMaxDamage() / 10)
+                    if (s.getMaxDamage() > 0 && s.getMaxDamage() - s.getDamageValue() < s.getMaxDamage() * m.value / 100)
                         line(g, mc, m, row++, "Почти сломано: " + s.getHoverName().getString());
                 }
             }

@@ -35,10 +35,17 @@ public final class Config {
             }
             for (Module m : Module.values()) {
                 String[] v = p.getProperty(m.name(), "").split(",");
-                if (v.length != 3) continue;
+                if (v.length < 3) continue;
                 m.enabled = Boolean.parseBoolean(v[0]);
                 m.x = Integer.parseInt(v[1]);
                 m.y = Integer.parseInt(v[2]);
+                if (v.length < 9) continue;
+                m.scale = Integer.parseInt(v[3]);
+                m.bg = Boolean.parseBoolean(v[4]);
+                m.sound = Boolean.parseBoolean(v[5]);
+                m.soundId = v[6];
+                m.volume = Integer.parseInt(v[7]);
+                m.value = Integer.parseInt(v[8]);
             }
         } catch (IOException | RuntimeException e) {
             System.err.println("pvphud: " + e);
@@ -47,7 +54,8 @@ public final class Config {
 
     public static void save() {
         Properties p = new Properties();
-        for (Module m : Module.values()) p.setProperty(m.name(), m.enabled + "," + m.x + "," + m.y);
+        for (Module m : Module.values()) p.setProperty(m.name(), String.join(",", "" + m.enabled, "" + m.x, "" + m.y, "" + m.scale,
+                "" + m.bg, "" + m.sound, m.soundId, "" + m.volume, "" + m.value));
         p.setProperty("items", items.stream()
                 .map(i -> BuiltInRegistries.ITEM.getKey(i).toString())
                 .collect(Collectors.joining(",")));

@@ -22,14 +22,25 @@ public enum Module {
     SPEED("Скорость", "Инфо", 90, 160),
     DIRECTION("Направление", "Инфо", 90, 175),
     MEMORY("Память", "Инфо", 90, 190),
-    SERVER("Сервер", "Инфо", 90, 205);
+    SERVER("Сервер", "Инфо", 90, 205),
+    LOWHP("Мало здоровья", "Утилиты", 200, 110),
+    FOOD("Пора поесть", "Утилиты", 200, 125);
+
+    public boolean hasSound() {
+        return this == READY || this == LOWHP || this == FOOD;
+    }
 
     static {
+        DURABILITY.value = 10;
+        LOWHP.value = 4;
+        FOOD.value = 6;
         for (Module m : new Module[]{SPRINT, PING, CLOCK, SPEED, DIRECTION, MEMORY, SERVER}) m.enabled = false;
     }
 
     public final String title, category;
-    public boolean enabled = true;
+    public boolean enabled = true, bg = true, sound = true;
+    public int scale = 100, volume = 100, value;
+    public String soundId = "minecraft:entity.experience_orb.pickup";
     public int x, y, w = 60, h = 12;
 
     Module(String title, String category, int x, int y) {
